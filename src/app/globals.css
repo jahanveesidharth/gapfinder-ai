@@ -1,0 +1,88 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  color-scheme: light dark;
+  --bg-canvas: #f6f8f9;
+  --bg-surface: #ffffff;
+  --bg-muted: #eef3f4;
+  --border-subtle: #e1e8eb;
+  --text-primary: #0f172a;
+  --text-secondary: #475569;
+  --accent-teal: #0d9488;
+  --accent-teal-hover: #0f766e;
+  --accent-teal-soft: #ccfbf1;
+}
+
+html.light {
+  color-scheme: light;
+}
+
+html.dark {
+  color-scheme: dark;
+  --bg-canvas: #0b1215;
+  --bg-surface: #121c21;
+  --bg-muted: #1a282f;
+  --border-subtle: #24363f;
+  --text-primary: #f1f5f9;
+  --text-secondary: #94a3b8;
+  --accent-teal: #2dd4bf;
+  --accent-teal-hover: #14b8a6;
+  --accent-teal-soft: rgba(45, 212, 191, 0.14);
+}
+
+@media (prefers-color-scheme: dark) {
+  html:not(.light) {
+    --bg-canvas: #0b1215;
+    --bg-surface: #121c21;
+    --bg-muted: #1a282f;
+    --border-subtle: #24363f;
+    --text-primary: #f1f5f9;
+    --text-secondary: #94a3b8;
+    --accent-teal: #2dd4bf;
+    --accent-teal-hover: #14b8a6;
+    --accent-teal-soft: rgba(45, 212, 191, 0.14);
+  }
+}
+
+body {
+  background-color: var(--bg-canvas);
+  color: var(--text-primary);
+  font-family: var(--font-inter), ui-sans-serif, system-ui, -apple-system, sans-serif;
+  accent-color: var(--accent-teal);
+}
+
+:where(a:any-link, button, input, select, textarea, summary):focus-visible {
+  outline: 2px solid var(--accent-teal);
+  outline-offset: 2px;
+}
+
+.skip-link {
+  position: absolute;
+  left: -9999px;
+  top: 0.75rem;
+  z-index: 100;
+  padding: 0.625rem 1rem;
+  border-radius: 0.75rem;
+  background-color: var(--accent-teal);
+  color: #ffffff;
+  font-weight: 600;
+  font-size: 0.875rem;
+}
+
+.skip-link:focus {
+  left: 0.75rem;
+}
+
+/* Native <dialog> side drawer & modal containment */
+dialog:modal {
+  overscroll-behavior: contain;
+}
+
+dialog::backdrop {
+  background-color: rgba(15, 23, 42, 0.5);
+  backdrop-filter: blur(3px);
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
