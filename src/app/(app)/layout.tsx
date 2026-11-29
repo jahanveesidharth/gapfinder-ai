@@ -64,6 +64,8 @@ export default async function AuthenticatedAppLayout({
       displayName={displayName}
       examName={examName}
       examDate={examDate}
+      supabaseUrl={url}
+      supabaseAnonKey={anonKey}
       initialTheme={initialTheme}
     >
       {children}

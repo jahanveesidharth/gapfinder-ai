@@ -58,12 +58,16 @@ export function AppShell({
   displayName,
   examName,
   examDate,
+  supabaseUrl,
+  supabaseAnonKey,
   initialTheme,
   children,
 }: {
   displayName: string;
   examName: string;
   examDate?: string | null;
+  supabaseUrl?: string;
+  supabaseAnonKey?: string;
   initialTheme: "light" | "dark" | "system";
   children: React.ReactNode;
 }) {
@@ -88,8 +92,12 @@ export function AppShell({
   };
 
   const handleSignOut = async () => {
-    const supabase = createClient();
-    await supabase.auth.signOut();
+    try {
+      const supabase = createClient(supabaseUrl, supabaseAnonKey);
+      await supabase.auth.signOut();
+    } catch {
+      // Ignore if client config missing
+    }
     router.push("/login");
     router.refresh();
   };
