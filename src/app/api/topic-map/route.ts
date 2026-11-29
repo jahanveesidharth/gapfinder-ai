@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { requireAuthenticatedUser } from "@/lib/auth";
 import { computeExamWeights } from "@/server/domain/exam-weight";
+import { toAiErrorMessage } from "@/server/generation/groq-client";
 import {
   classifyPastQuestionsBatch,
   generateTopicHierarchyFromSyllabus,
@@ -113,7 +114,12 @@ export async function POST() {
       : notesDocs.map((n) => `# ${n.title}\n${n.raw_text.slice(0, 5000)}`).join("\n\n");
 
   // 1. LLM extracts topic > subtopic hierarchy only
-  const extracted = await generateTopicHierarchyFromSyllabus(sourceText);
+  let extracted;
+  try {
+    extracted = await generateTopicHierarchyFromSyllabus(sourceText);
+  } catch (err) {
+    return NextResponse.json({ error: toAiErrorMessage(err) }, { status: 502 });
+  }
 
   // Clear previous topics and past_questions for a clean rebuild
   await supabase.from("past_questions").delete().eq("user_id", user.id);
@@ -218,14 +224,19 @@ export async function POST() {
       contexts.set(i, chunks);
     }
 
-    const classifications = await classifyPastQuestionsBatch({
-      questions: parsedQuestions.map((q, idx) => ({
-        index: idx,
-        text: q.text,
-        contextChunks: contexts.get(idx) ?? [],
-      })),
-      topicNames: leafTopics.map((t) => t.name),
-    });
+    let classifications: Map<number, string>;
+    try {
+      classifications = await classifyPastQuestionsBatch({
+        questions: parsedQuestions.map((q, idx) => ({
+          index: idx,
+          text: q.text,
+          contextChunks: contexts.get(idx) ?? [],
+        })),
+        topicNames: leafTopics.map((t) => t.name),
+      });
+    } catch (err) {
+      return NextResponse.json({ error: toAiErrorMessage(err) }, { status: 502 });
+    }
 
     parsedQuestions.forEach((pq, idx) => {
       const topicName = classifications.get(idx);

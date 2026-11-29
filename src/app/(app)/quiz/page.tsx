@@ -9,7 +9,10 @@ import {
   BookOpen,
   CheckCircle2,
   ClipboardCheck,
+  Clock,
+  Layers,
   Loader2,
+  MessageSquareText,
   XCircle,
 } from "lucide-react";
 import {
@@ -85,6 +88,38 @@ function DiagnosticQuizInner() {
   const [drawerCitation, setDrawerCitation] =
     useState<CitationDrawerData | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [elapsedSec, setElapsedSec] = useState(0);
+
+  const quizActive = questions.length > 0 && !evaluation;
+
+  useEffect(() => {
+    if (!quizActive) return;
+    const timer = setInterval(() => setElapsedSec((s) => s + 1), 1000);
+    return () => clearInterval(timer);
+  }, [quizActive]);
+
+  useEffect(() => {
+    if (!quizActive) return;
+    const q = questions[currentIdx];
+    if (!q || q.type !== "mcq" || !q.options) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.target instanceof HTMLTextAreaElement || e.target instanceof HTMLInputElement) {
+        return;
+      }
+      const num = Number(e.key);
+      if (num >= 1 && num <= 4 && q.options?.[num - 1]) {
+        setAnswers((prev) => ({ ...prev, [q.id]: q.options![num - 1]! }));
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [quizActive, questions, currentIdx]);
+
+  const formatElapsed = (secs: number) => {
+    const m = Math.floor(secs / 60);
+    const s = secs % 60;
+    return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
+  };
 
   useEffect(() => {
     const loadTopics = async () => {
@@ -125,6 +160,7 @@ function DiagnosticQuizInner() {
     setEvaluation(null);
     setAnswers({});
     setCurrentIdx(0);
+    setElapsedSec(0);
 
     try {
       const res = await fetch("/api/quiz/generate", {
@@ -319,6 +355,23 @@ function DiagnosticQuizInner() {
                     <strong className="text-[var(--text-primary)]">Why: </strong>
                     {res.why}
                   </p>
+
+                  {!res.isCorrect && q && (
+                    <div className="flex flex-wrap gap-2 pt-2 border-t border-[var(--border-subtle)]">
+                      <Link href={`/explain?topic=${encodeURIComponent(q.topicName)}`}>
+                        <Button variant="secondary" size="sm">
+                          <MessageSquareText className="h-3.5 w-3.5" aria-hidden="true" />
+                          <span>Explain this mistake</span>
+                        </Button>
+                      </Link>
+                      <Link href={`/flashcards?topic=${encodeURIComponent(q.topicId)}`}>
+                        <Button variant="ghost" size="sm">
+                          <Layers className="h-3.5 w-3.5" aria-hidden="true" />
+                          <span>Drill in Flashcards</span>
+                        </Button>
+                      </Link>
+                    </div>
+                  )}
                 </Card>
               );
             })}
@@ -436,9 +489,15 @@ function DiagnosticQuizInner() {
                 <span>
                   Question {currentIdx + 1} of {questions.length}
                 </span>
-                <span>
-                  {Object.values(answers).filter((a) => a.trim().length > 0).length} answered
-                </span>
+                <div className="flex items-center gap-3">
+                  <span className="inline-flex items-center gap-1 font-mono tabular-nums">
+                    <Clock className="h-3.5 w-3.5 text-teal-600 dark:text-teal-400" aria-hidden="true" />
+                    {formatElapsed(elapsedSec)}
+                  </span>
+                  <span>
+                    {Object.values(answers).filter((a) => a.trim().length > 0).length} answered
+                  </span>
+                </div>
               </div>
               <div className="h-2 w-full overflow-hidden rounded-full bg-[var(--bg-muted)]">
                 <div

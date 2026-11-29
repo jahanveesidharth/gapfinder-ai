@@ -102,7 +102,7 @@ export default function LoginPage() {
         </section>
 
         {/* Auth Card */}
-        <Card className="p-7 sm:p-8 shadow-sm">
+        <Card className="p-7 sm:p-8 border-teal-500/20">
           <div className="flex items-center justify-between gap-3 mb-6">
             <div>
               <h2 className="text-xl font-semibold text-[var(--text-primary)]">

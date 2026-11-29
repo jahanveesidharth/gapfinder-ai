@@ -229,13 +229,27 @@ export default function ProgressDashboardPage() {
                 <ResponsiveContainer width="100%" height="100%">
                   <LineChart data={lineChartData}>
                     <CartesianGrid strokeDasharray="3 3" opacity={0.25} />
-                    <XAxis dataKey="label" tick={{ fontSize: 12 }} />
+                    <XAxis
+                      dataKey="label"
+                      tick={{ fontSize: 12, fill: "var(--text-secondary)" }}
+                      stroke="var(--border-subtle)"
+                    />
                     <YAxis
                       domain={[0, 100]}
                       unit="%"
-                      tick={{ fontSize: 12 }}
+                      tick={{ fontSize: 12, fill: "var(--text-secondary)" }}
+                      stroke="var(--border-subtle)"
                     />
-                    <Tooltip formatter={(val: unknown) => `${String(val)}%`} />
+                    <Tooltip
+                      contentStyle={{
+                        backgroundColor: "var(--bg-surface)",
+                        borderColor: "var(--border-subtle)",
+                        color: "var(--text-primary)",
+                        borderRadius: "0.75rem",
+                        fontSize: "12px",
+                      }}
+                      formatter={(val: unknown) => `${String(val)}%`}
+                    />
                     <Legend wrapperStyle={{ fontSize: 12 }} />
                     {topicNames.map((name, idx) => (
                       <Line
@@ -266,13 +280,27 @@ export default function ProgressDashboardPage() {
                 <ResponsiveContainer width="100%" height="100%">
                   <BarChart data={scoreChartData}>
                     <CartesianGrid strokeDasharray="3 3" opacity={0.25} />
-                    <XAxis dataKey="label" tick={{ fontSize: 12 }} />
+                    <XAxis
+                      dataKey="label"
+                      tick={{ fontSize: 12, fill: "var(--text-secondary)" }}
+                      stroke="var(--border-subtle)"
+                    />
                     <YAxis
                       domain={[0, 100]}
                       unit="%"
-                      tick={{ fontSize: 12 }}
+                      tick={{ fontSize: 12, fill: "var(--text-secondary)" }}
+                      stroke="var(--border-subtle)"
                     />
-                    <Tooltip formatter={(val: unknown) => [`${String(val)}%`, "Score"]} />
+                    <Tooltip
+                      contentStyle={{
+                        backgroundColor: "var(--bg-surface)",
+                        borderColor: "var(--border-subtle)",
+                        color: "var(--text-primary)",
+                        borderRadius: "0.75rem",
+                        fontSize: "12px",
+                      }}
+                      formatter={(val: unknown) => [`${String(val)}%`, "Score"]}
+                    />
                     <Bar
                       dataKey="accuracyPct"
                       name="Quiz Accuracy %"

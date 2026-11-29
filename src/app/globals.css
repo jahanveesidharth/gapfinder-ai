@@ -4,15 +4,28 @@
 
 :root {
   color-scheme: light dark;
-  --bg-canvas: #f6f8f9;
+  --in-oklab: ;
+  --bg-canvas: #f5f7fb;
   --bg-surface: #ffffff;
-  --bg-muted: #eef3f4;
-  --border-subtle: #e1e8eb;
-  --text-primary: #0f172a;
+  --bg-surface-elevated: rgba(255, 255, 255, 0.86);
+  --bg-muted: #ebf1f6;
+  --border-subtle: #dbe4ee;
+  --text-primary: #0b1320;
   --text-secondary: #475569;
   --accent-teal: #0d9488;
   --accent-teal-hover: #0f766e;
+  --accent-cyan: #0284c7;
+  --accent-violet: #6d28d9;
   --accent-teal-soft: #ccfbf1;
+  --scrollbar-track: #e9eff5;
+  --scrollbar-thumb: #94a3b8;
+  scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
+}
+
+@supports (background: linear-gradient(in oklab, white, black)) {
+  :root {
+    --in-oklab: in oklab;
+  }
 }
 
 html.light {
@@ -21,33 +34,62 @@ html.light {
 
 html.dark {
   color-scheme: dark;
-  --bg-canvas: #0b1215;
-  --bg-surface: #121c21;
-  --bg-muted: #1a282f;
-  --border-subtle: #24363f;
+  --bg-canvas: #070c12;
+  --bg-surface: #0e1620;
+  --bg-surface-elevated: rgba(16, 25, 36, 0.86);
+  --bg-muted: #162230;
+  --border-subtle: #223244;
   --text-primary: #f1f5f9;
   --text-secondary: #94a3b8;
   --accent-teal: #2dd4bf;
   --accent-teal-hover: #14b8a6;
+  --accent-cyan: #38bdf8;
+  --accent-violet: #a78bfa;
   --accent-teal-soft: rgba(45, 212, 191, 0.14);
+  --scrollbar-track: #0b121a;
+  --scrollbar-thumb: #475569;
 }
 
 @media (prefers-color-scheme: dark) {
   html:not(.light) {
-    --bg-canvas: #0b1215;
-    --bg-surface: #121c21;
-    --bg-muted: #1a282f;
-    --border-subtle: #24363f;
+    --bg-canvas: #070c12;
+    --bg-surface: #0e1620;
+    --bg-surface-elevated: rgba(16, 25, 36, 0.86);
+    --bg-muted: #162230;
+    --border-subtle: #223244;
     --text-primary: #f1f5f9;
     --text-secondary: #94a3b8;
     --accent-teal: #2dd4bf;
     --accent-teal-hover: #14b8a6;
+    --accent-cyan: #38bdf8;
+    --accent-violet: #a78bfa;
     --accent-teal-soft: rgba(45, 212, 191, 0.14);
+    --scrollbar-track: #0b121a;
+    --scrollbar-thumb: #475569;
+  }
+}
+
+/* WebKit fallback for browsers without scrollbar-color */
+@supports not (scrollbar-color: auto) {
+  ::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+  ::-webkit-scrollbar-track {
+    background: var(--scrollbar-track);
+  }
+  ::-webkit-scrollbar-thumb {
+    background: var(--scrollbar-thumb);
+    border-radius: 999px;
   }
 }
 
 body {
   background-color: var(--bg-canvas);
+  background-image:
+    radial-gradient(640px 360px at 8% -6%, color-mix(in oklab, var(--accent-teal) 10%, transparent), transparent 70%),
+    radial-gradient(560px 320px at 94% 4%, color-mix(in oklab, var(--accent-violet) 8%, transparent), transparent 72%);
+  background-attachment: fixed;
   color: var(--text-primary);
   font-family: var(--font-inter), ui-sans-serif, system-ui, -apple-system, sans-serif;
   accent-color: var(--accent-teal);
@@ -75,14 +117,70 @@ body {
   left: 0.75rem;
 }
 
-/* Native <dialog> side drawer & modal containment */
+/* Gen-Z Bento Glass & Gradient Accent Helpers */
+.bento-card {
+  background: var(--bg-surface-elevated);
+  backdrop-filter: blur(12px);
+  box-shadow:
+    0 1px 2px rgba(15, 23, 42, 0.04),
+    0 10px 28px -14px rgba(15, 23, 42, 0.12);
+}
+
+html.dark .bento-card {
+  box-shadow:
+    0 1px 0 rgba(255, 255, 255, 0.03) inset,
+    0 14px 32px -16px rgba(0, 0, 0, 0.65);
+}
+
+.btn-aurora {
+  background: linear-gradient(135deg, #0d9488, #0284c7);
+  background: linear-gradient(135deg var(--in-oklab), #0d9488, #0284c7);
+  color: #ffffff;
+}
+
+.btn-aurora:hover {
+  background: linear-gradient(135deg, #0f766e, #0369a1);
+  background: linear-gradient(135deg var(--in-oklab), #0f766e, #0369a1);
+}
+
+html.dark .btn-aurora {
+  background: linear-gradient(135deg, #2dd4bf, #38bdf8);
+  background: linear-gradient(135deg var(--in-oklab), #2dd4bf, #38bdf8);
+  color: #06131c;
+}
+
+html.dark .btn-aurora:hover {
+  background: linear-gradient(135deg, #5eead4, #7dd3fc);
+  background: linear-gradient(135deg var(--in-oklab), #5eead4, #7dd3fc);
+}
+
+/* Native <dialog> side drawer containment & top-layer entry */
 dialog:modal {
   overscroll-behavior: contain;
 }
 
+@media (prefers-reduced-motion: no-preference) {
+  dialog[open] {
+    opacity: 1;
+    transform: translateX(0);
+    transition:
+      opacity 0.2s ease-out,
+      transform 0.22s cubic-bezier(0.16, 1, 0.3, 1),
+      overlay 0.2s allow-discrete,
+      display 0.2s allow-discrete;
+  }
+
+  @starting-style {
+    dialog[open] {
+      opacity: 0;
+      transform: translateX(24px);
+    }
+  }
+}
+
 dialog::backdrop {
-  background-color: rgba(15, 23, 42, 0.5);
-  backdrop-filter: blur(3px);
+  background-color: rgba(7, 12, 18, 0.58);
+  backdrop-filter: blur(4px);
   overflow: hidden;
   overscroll-behavior: contain;
 }

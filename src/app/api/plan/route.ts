@@ -12,6 +12,7 @@ import {
   computePlanDiff,
   groupSlotsByDay,
 } from "@/server/domain/planner";
+import { toAiErrorMessage } from "@/server/generation/groq-client";
 import { generatePlanSlotCopy } from "@/server/generation/services";
 import { retrieveRelevantChunks } from "@/server/retrieval/search";
 import type { RetrievedChunk } from "@/server/retrieval/rerank";
@@ -177,21 +178,47 @@ export async function POST(request: Request) {
         k: 3,
       });
     }
+    if (chunks.length === 0) {
+      const { data: fallbackRows } = await supabase
+        .from("chunks")
+        .select("id, material_id, section_label, page, content, idx")
+        .eq("user_id", user.id)
+        .order("idx", { ascending: true })
+        .limit(1);
+      if (fallbackRows && fallbackRows.length > 0) {
+        const r = fallbackRows[0]!;
+        chunks = [
+          {
+            id: r.id,
+            materialId: r.material_id,
+            sectionLabel: r.section_label,
+            page: r.page,
+            content: r.content,
+            idx: r.idx,
+            score: 0.25,
+          },
+        ];
+      }
+    }
     chunksByTopic.set(topicId, chunks);
   }
 
   // 3. LLM writes grounded task descriptions & rationale per slot
   const enrichedSlots: PlanSlot[] = [];
-  for (const slot of allocated.slots) {
-    const chunks = chunksByTopic.get(slot.topicId) ?? [];
-    const copy = await generatePlanSlotCopy({ slot, chunks });
-    enrichedSlots.push({
-      ...slot,
-      task: copy.task,
-      rationale: copy.rationale,
-      citation: copy.citation,
-      completed: false,
-    });
+  try {
+    for (const slot of allocated.slots) {
+      const chunks = chunksByTopic.get(slot.topicId) ?? [];
+      const copy = await generatePlanSlotCopy({ slot, chunks });
+      enrichedSlots.push({
+        ...slot,
+        task: copy.task,
+        rationale: copy.rationale,
+        citation: copy.citation,
+        completed: false,
+      });
+    }
+  } catch (err) {
+    return NextResponse.json({ error: toAiErrorMessage(err) }, { status: 502 });
   }
 
   const nextPlanJson: RevisionPlanJson = {

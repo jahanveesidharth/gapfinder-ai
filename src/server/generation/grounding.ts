@@ -98,6 +98,19 @@ export function validateCitations(
 }
 
 /**
+ * Sanitize untrusted material text before wrapping in XML data tags so
+ * embedded XML tags or role-spoofing markers cannot break out of data context.
+ */
+export function sanitizePromptData(input: string): string {
+  return input
+    .replace(
+      /<\/?(?:system|assistant|user|instructions?|context|syllabus|source_chunk)[^>]*>/gi,
+      "[tag]"
+    )
+    .trim();
+}
+
+/**
  * Wrap retrieved chunks in explicit data delimiters and strip prompt-injection patterns
  * before sending context to any LLM prompt.
  */
@@ -106,9 +119,7 @@ export function formatChunksAsDataContext(chunks: RetrievedChunk[]): string {
 
   return chunks
     .map((chunk, idx) => {
-      const sanitizedContent = chunk.content
-        .replace(/<\/?(?:system|assistant|user|instructions?|context)>/gi, "[tag]")
-        .trim();
+      const sanitizedContent = sanitizePromptData(chunk.content);
       return [
         `<source_chunk index="${idx + 1}" id="${chunk.id}" label="${chunk.sectionLabel.replace(/"/g, "'")}" page="${chunk.page}">`,
         sanitizedContent,

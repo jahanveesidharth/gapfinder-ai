@@ -6,11 +6,13 @@ import {
   ArrowRight,
   BookOpen,
   CheckCircle2,
+  Eye,
   FileText,
   FileUp,
   Loader2,
   Sparkles,
   Trash2,
+  X,
 } from "lucide-react";
 import { extractTextFromPdfFile } from "@/lib/pdf/extract-pdf";
 import { Button, Card, Input, StatusBadge, Textarea } from "@/components/ui/primitives";
@@ -68,6 +70,11 @@ export default function UploadMaterialsPage() {
   const [submittingType, setSubmittingType] = useState<MaterialType | null>(null);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [previewMaterial, setPreviewMaterial] = useState<{
+    title: string;
+    chunks: Array<{ id: string; sectionLabel: string; page: number; content: string; idx: number }>;
+  } | null>(null);
+  const [loadingPreview, setLoadingPreview] = useState(false);
 
   const [drafts, setDrafts] = useState<
     Record<MaterialType, { title: string; rawText: string; fileInfo: string | null }>
@@ -221,6 +228,24 @@ export default function UploadMaterialsPage() {
       setErrorMsg(err instanceof Error ? err.message : "Delete failed.");
     }
   };
+
+  const handlePreviewChunks = async (m: MaterialItem) => {
+    setLoadingPreview(true);
+    setErrorMsg(null);
+    try {
+      const res = await fetch(`/api/materials?chunksOf=${encodeURIComponent(m.id)}`);
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || "Failed to load chunks.");
+      setPreviewMaterial({ title: m.title, chunks: json.chunks ?? [] });
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : "Failed to load chunks.");
+    } finally {
+      setLoadingPreview(false);
+    }
+  };
+
+  const totalChunksCount = materials.reduce((s, m) => s + m.chunkCount, 0);
+  const totalCharsCount = materials.reduce((s, m) => s + m.charCount, 0);
 
   return (
     <div className="space-y-8">
@@ -410,9 +435,19 @@ export default function UploadMaterialsPage() {
 
       {/* Indexed Materials List */}
       <section className="space-y-4">
-        <h2 className="text-lg font-semibold text-[var(--text-primary)]">
-          Indexed Library ({materials.length})
-        </h2>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-lg font-semibold text-[var(--text-primary)]">
+            Indexed Library ({materials.length})
+          </h2>
+          {materials.length > 0 && (
+            <div className="flex flex-wrap items-center gap-2">
+              <StatusBadge status="teal">{totalChunksCount} total chunks</StatusBadge>
+              <StatusBadge status="neutral">
+                {totalCharsCount.toLocaleString()} chars indexed
+              </StatusBadge>
+            </div>
+          )}
+        </div>
 
         {loading ? (
           <Card className="py-8 text-center text-sm text-[var(--text-secondary)]">
@@ -456,21 +491,83 @@ export default function UploadMaterialsPage() {
                   </div>
                 </div>
 
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => handleDelete(m.id)}
-                  aria-label={`Delete ${m.title}`}
-                  className="text-red-600 hover:bg-red-50 dark:text-red-400 dark:hover:bg-red-950/40 self-end sm:self-center"
-                >
-                  <Trash2 className="h-4 w-4" aria-hidden="true" />
-                  <span>Remove</span>
-                </Button>
+                <div className="flex items-center gap-1.5 self-end sm:self-center">
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => handlePreviewChunks(m)}
+                    disabled={loadingPreview}
+                  >
+                    <Eye className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Preview chunks</span>
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => handleDelete(m.id)}
+                    aria-label={`Delete ${m.title}`}
+                    className="text-red-600 hover:bg-red-50 dark:text-red-400 dark:hover:bg-red-950/40"
+                  >
+                    <Trash2 className="h-4 w-4" aria-hidden="true" />
+                    <span>Remove</span>
+                  </Button>
+                </div>
               </Card>
             ))}
           </div>
         )}
       </section>
+
+      {previewMaterial && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={`Indexed chunks for ${previewMaterial.title}`}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-xs"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setPreviewMaterial(null);
+          }}
+        >
+          <Card className="flex max-h-[82vh] w-full max-w-2xl flex-col p-0 overflow-hidden">
+            <div className="flex items-center justify-between border-b border-[var(--border-subtle)] px-6 py-4">
+              <div>
+                <p className="text-xs font-semibold uppercase tracking-wider text-teal-600 dark:text-teal-400">
+                  Indexed Retrieval Chunks ({previewMaterial.chunks.length})
+                </p>
+                <h3 className="text-base font-semibold text-[var(--text-primary)]">
+                  {previewMaterial.title}
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPreviewMaterial(null)}
+                aria-label="Close chunk preview"
+                className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-[var(--border-subtle)] text-[var(--text-secondary)] hover:bg-[var(--bg-muted)] cursor-pointer"
+              >
+                <X className="h-4 w-4" aria-hidden="true" />
+              </button>
+            </div>
+            <div className="flex-1 overflow-y-auto p-6 space-y-3">
+              {previewMaterial.chunks.map((c) => (
+                <div
+                  key={c.id}
+                  className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-muted)]/50 p-4 space-y-1.5"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <StatusBadge status="teal">{c.sectionLabel}</StatusBadge>
+                    <span className="text-[11px] font-mono text-[var(--text-secondary)]">
+                      #{c.idx + 1} • p.{c.page}
+                    </span>
+                  </div>
+                  <p className="text-xs leading-relaxed text-[var(--text-primary)] whitespace-pre-wrap">
+                    {c.content}
+                  </p>
+                </div>
+              ))}
+            </div>
+          </Card>
+        </div>
+      )}
     </div>
   );
 }

@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import { requireAuthenticatedUser } from "@/lib/auth";
+import type { Citation } from "@/lib/schemas";
 import { recomputeAndPersistGapReport } from "@/server/domain/gap-report-service";
+import { toAiErrorMessage } from "@/server/generation/groq-client";
 
 export const maxDuration = 45;
 
@@ -10,7 +12,7 @@ export async function GET() {
 
   const { supabase, user } = auth;
 
-  const [{ data: topics }, { data: attempts }, { data: masteryRows }] =
+  const [{ data: topics }, { data: attempts }, { data: masteryRows }, { data: questions }] =
     await Promise.all([
       supabase
         .from("topics")
@@ -27,7 +29,44 @@ export async function GET() {
         .select("id, topic_id, attempt_id, mastery, status, reason, created_at")
         .eq("user_id", user.id)
         .order("created_at", { ascending: true }),
+      supabase
+        .from("questions_bank")
+        .select("topic_id, source_chunk_id")
+        .eq("user_id", user.id)
+        .not("source_chunk_id", "is", null)
+        .order("created_at", { ascending: false }),
     ]);
+
+  const chunkIds = Array.from(
+    new Set(
+      (questions ?? [])
+        .map((q) => q.source_chunk_id)
+        .filter((id): id is string => Boolean(id))
+    )
+  );
+  const { data: chunks } =
+    chunkIds.length > 0
+      ? await supabase
+          .from("chunks")
+          .select("id, section_label, content")
+          .eq("user_id", user.id)
+          .in("id", chunkIds)
+      : { data: [] };
+
+  const chunkById = new Map((chunks ?? []).map((c) => [c.id, c]));
+  const citationByTopic = new Map<string, Citation>();
+  for (const q of questions ?? []) {
+    if (!q.topic_id || !q.source_chunk_id || citationByTopic.has(q.topic_id)) {
+      continue;
+    }
+    const chunk = chunkById.get(q.source_chunk_id);
+    if (!chunk) continue;
+    citationByTopic.set(q.topic_id, {
+      label: chunk.section_label,
+      chunkId: chunk.id,
+      excerpt: chunk.content.slice(0, 220).trim(),
+    });
+  }
 
   const topicById = new Map((topics ?? []).map((t) => [t.id, t]));
 
@@ -44,6 +83,7 @@ export async function GET() {
       reason: string;
       attemptId: string | null;
       createdAt: string;
+      citation: Citation | null;
     }
   >();
 
@@ -60,6 +100,7 @@ export async function GET() {
       reason: row.reason,
       attemptId: row.attempt_id,
       createdAt: row.created_at,
+      citation: citationByTopic.get(row.topic_id) ?? null,
     });
   }
 
@@ -118,9 +159,12 @@ export async function POST() {
   if (!auth.ok) return auth.response;
 
   const { supabase, user } = auth;
-  const rows = await recomputeAndPersistGapReport(supabase, user.id);
-
-  return NextResponse.json({
-    topics: rows,
-  });
+  try {
+    const rows = await recomputeAndPersistGapReport(supabase, user.id);
+    return NextResponse.json({
+      topics: rows,
+    });
+  } catch (err) {
+    return NextResponse.json({ error: toAiErrorMessage(err) }, { status: 502 });
+  }
 }

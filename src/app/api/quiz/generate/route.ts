@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { requireAuthenticatedUser } from "@/lib/auth";
 import { GenerateQuizRequestSchema } from "@/lib/schemas";
+import { toAiErrorMessage } from "@/server/generation/groq-client";
 import { generateGroundedQuestionsForTopic } from "@/server/generation/services";
 import { retrieveRelevantChunks } from "@/server/retrieval/search";
 
@@ -135,12 +136,17 @@ export async function POST(request: Request) {
     if (chunks.length === 0) continue;
 
     // 2. Generation step (strictly grounded in retrieved chunks + citation validation)
-    const generated = await generateGroundedQuestionsForTopic({
-      topicName: topic.name,
-      chunks,
-      count: countForTopic,
-      existingQuestionTexts: existingTexts,
-    });
+    let generated;
+    try {
+      generated = await generateGroundedQuestionsForTopic({
+        topicName: topic.name,
+        chunks,
+        count: countForTopic,
+        existingQuestionTexts: existingTexts,
+      });
+    } catch (err) {
+      return NextResponse.json({ error: toAiErrorMessage(err) }, { status: 502 });
+    }
 
     for (const g of generated) {
       existingTexts.push(g.question);

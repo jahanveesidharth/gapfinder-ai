@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { requireAuthenticatedUser } from "@/lib/auth";
 import { EvaluateQuizRequestSchema } from "@/lib/schemas";
 import { recomputeAndPersistGapReport } from "@/server/domain/gap-report-service";
+import { toAiErrorMessage } from "@/server/generation/groq-client";
 import { gradeShortAnswerWithChunk } from "@/server/generation/services";
 import type { RetrievedChunk } from "@/server/retrieval/rerank";
 
@@ -135,12 +136,17 @@ export async function POST(request: Request) {
       });
     } else {
       // LLM grades short-answer against source chunk with rubric
-      const graded = await gradeShortAnswerWithChunk({
-        question: q.question,
-        correctAnswer: q.correct_answer,
-        userAnswer: ans.userAnswer,
-        sourceChunk,
-      });
+      let graded;
+      try {
+        graded = await gradeShortAnswerWithChunk({
+          question: q.question,
+          correctAnswer: q.correct_answer,
+          userAnswer: ans.userAnswer,
+          sourceChunk,
+        });
+      } catch (err) {
+        return NextResponse.json({ error: toAiErrorMessage(err) }, { status: 502 });
+      }
 
       evaluatedResults.push({
         questionId: q.id,
@@ -193,7 +199,11 @@ export async function POST(request: Request) {
   }
 
   // Recompute recency-weighted Gap Report after new attempt
-  await recomputeAndPersistGapReport(supabase, user.id, attempt.id);
+  try {
+    await recomputeAndPersistGapReport(supabase, user.id, attempt.id);
+  } catch (err) {
+    return NextResponse.json({ error: toAiErrorMessage(err) }, { status: 502 });
+  }
 
   return NextResponse.json({
     attemptId: attempt.id,

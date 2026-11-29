@@ -7,8 +7,11 @@ import {
   Activity,
   AlertTriangle,
   ArrowRight,
+  BookOpen,
+  CalendarClock,
   CheckCircle2,
   ClipboardCheck,
+  Layers,
   Loader2,
   MessageSquareText,
   RefreshCw,
@@ -22,7 +25,14 @@ import {
   ResponsiveContainer,
   Tooltip,
 } from "recharts";
-import { Button, Card, StatusBadge } from "@/components/ui/primitives";
+import type { Citation } from "@/lib/schemas";
+import {
+  Button,
+  Card,
+  CitationDrawer,
+  type CitationDrawerData,
+  StatusBadge,
+} from "@/components/ui/primitives";
 import { EmptyStateIllustration } from "@/components/illustrations/Illustrations";
 
 interface GapTopic {
@@ -33,6 +43,7 @@ interface GapTopic {
   mastery: number;
   status: "weak" | "medium" | "strong";
   reason: string;
+  citation?: Citation | null;
 }
 
 interface GapReportPayload {
@@ -43,9 +54,33 @@ interface GapReportPayload {
 
 export default function GapReportPage() {
   const [data, setData] = useState<GapReportPayload | null>(null);
+  const [planStats, setPlanStats] = useState<{ done: number; total: number } | null>(null);
+  const [daysUntilExam, setDaysUntilExam] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
   const [recomputing, setRecomputing] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [drawerCitation, setDrawerCitation] =
+    useState<CitationDrawerData | null>(null);
+
+  const openCitationChunk = async (citation: Citation) => {
+    setDrawerCitation(citation);
+    try {
+      const res = await fetch(`/api/chunks?id=${encodeURIComponent(citation.chunkId)}`);
+      if (res.ok) {
+        const json = await res.json();
+        if (json.chunk?.content) {
+          setDrawerCitation({
+            label: json.chunk.label || citation.label,
+            chunkId: citation.chunkId,
+            excerpt: citation.excerpt,
+            fullPassage: json.chunk.content,
+          });
+        }
+      }
+    } catch {
+      // Excerpt fallback already shown
+    }
+  };
 
   const fetchReport = async () => {
     setLoading(true);
@@ -64,14 +99,43 @@ export default function GapReportPage() {
 
   useEffect(() => {
     let active = true;
-    fetch("/api/gap-report")
-      .then(async (res) => {
+    Promise.all([
+      fetch("/api/gap-report").then(async (res) => {
         const json = await res.json();
         if (!res.ok) throw new Error(json.error || "Failed to load Gap Report.");
         return json;
-      })
-      .then((json) => {
-        if (active) setData(json);
+      }),
+      fetch("/api/plan")
+        .then((r) => (r.ok ? r.json() : null))
+        .catch(() => null),
+      fetch("/api/profile")
+        .then((r) => (r.ok ? r.json() : null))
+        .catch(() => null),
+    ])
+      .then(([reportJson, planJson, profileJson]) => {
+        if (!active) return;
+        setData(reportJson);
+
+        const schedule = planJson?.plan?.planJson?.schedule;
+        if (Array.isArray(schedule)) {
+          const allSlots = schedule.flatMap(
+            (d: { slots?: Array<{ completed?: boolean }> }) => d.slots ?? []
+          );
+          setPlanStats({
+            done: allSlots.filter((s: { completed?: boolean }) => s.completed).length,
+            total: allSlots.length,
+          });
+        }
+
+        const examDateStr = profileJson?.profile?.examDate;
+        if (examDateStr) {
+          const diff = Math.ceil(
+            (new Date(examDateStr).getTime() - Date.now()) / (1000 * 60 * 60 * 24)
+          );
+          if (Number.isFinite(diff) && diff >= 0) {
+            setDaysUntilExam(diff);
+          }
+        }
       })
       .catch((err) => {
         if (active) {
@@ -240,6 +304,13 @@ export default function GapReportPage() {
                       ))}
                     </Pie>
                     <Tooltip
+                      contentStyle={{
+                        backgroundColor: "var(--bg-surface)",
+                        borderColor: "var(--border-subtle)",
+                        color: "var(--text-primary)",
+                        borderRadius: "0.75rem",
+                        fontSize: "12px",
+                      }}
                       formatter={(val: unknown, name: unknown) => [
                         `${String(val)} topic(s)`,
                         String(name),
@@ -319,22 +390,48 @@ export default function GapReportPage() {
                 </p>
               </Card>
 
-              <Card className="sm:col-span-3 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 bg-teal-50/60 dark:bg-teal-950/20 border-teal-200 dark:border-teal-900">
-                <div>
-                  <h3 className="text-sm font-semibold text-[var(--text-primary)]">
-                    Prescribed Next Step
-                  </h3>
-                  <p className="mt-0.5 text-sm text-[var(--text-secondary)]">
-                    Generate or refresh your Revision Plan to allocate study time
-                    proportionally to <code className="font-mono text-xs">(1 - mastery) × examWeight</code>.
-                  </p>
+              <Card className="sm:col-span-3 flex flex-col gap-4 bg-teal-50/60 dark:bg-teal-950/20 border-teal-200 dark:border-teal-900">
+                <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+                  <div>
+                    <h3 className="text-sm font-semibold text-[var(--text-primary)]">
+                      Prescribed Next Step
+                    </h3>
+                    <p className="mt-0.5 text-sm text-[var(--text-secondary)]">
+                      Generate or refresh your Revision Plan to allocate study time
+                      proportionally to <code className="font-mono text-xs">(1 - mastery) × examWeight</code>.
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap gap-2 shrink-0">
+                    <Link href="/flashcards">
+                      <Button variant="secondary">
+                        <Layers className="h-4 w-4" aria-hidden="true" />
+                        <span>Drill Flashcards</span>
+                      </Button>
+                    </Link>
+                    <Link href="/plan">
+                      <Button variant="primary">
+                        <span>Open Revision Plan</span>
+                        <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                      </Button>
+                    </Link>
+                  </div>
                 </div>
-                <Link href="/plan" className="shrink-0">
-                  <Button variant="primary">
-                    <span>Open Revision Plan</span>
-                    <ArrowRight className="h-4 w-4" aria-hidden="true" />
-                  </Button>
-                </Link>
+
+                {(planStats || daysUntilExam !== null) && (
+                  <div className="flex flex-wrap items-center gap-3 border-t border-teal-200/70 pt-3 dark:border-teal-900/60 text-xs text-[var(--text-secondary)]">
+                    {planStats && planStats.total > 0 && (
+                      <span className="inline-flex items-center gap-1.5 font-medium text-[var(--text-primary)]">
+                        <CalendarClock className="h-3.5 w-3.5 text-teal-600 dark:text-teal-400" aria-hidden="true" />
+                        Plan Progress: {planStats.done} / {planStats.total} tasks completed
+                      </span>
+                    )}
+                    {daysUntilExam !== null && (
+                      <StatusBadge status="teal">
+                        {daysUntilExam} day{daysUntilExam === 1 ? "" : "s"} until exam
+                      </StatusBadge>
+                    )}
+                  </div>
+                )}
               </Card>
             </div>
           </div>
@@ -407,6 +504,19 @@ export default function GapReportPage() {
                           <p className="text-sm leading-relaxed text-[var(--text-secondary)]">
                             {topic.reason}
                           </p>
+
+                          {topic.citation && (
+                            <button
+                              type="button"
+                              onClick={() => openCitationChunk(topic.citation!)}
+                              className="inline-flex items-center gap-1.5 rounded-full border border-teal-200 bg-teal-50 px-2.5 py-1 text-[11px] font-medium text-teal-800 hover:bg-teal-100 dark:border-teal-800 dark:bg-teal-950/50 dark:text-teal-300 cursor-pointer"
+                            >
+                              <BookOpen className="h-3 w-3 shrink-0" aria-hidden="true" />
+                              <span className="truncate max-w-[260px]">
+                                {topic.citation.label}
+                              </span>
+                            </button>
+                          )}
                         </div>
 
                         <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-[var(--border-subtle)]">
@@ -430,6 +540,16 @@ export default function GapReportPage() {
                               <span>Practice this topic</span>
                             </Button>
                           </Link>
+                          <Link
+                            href={`/flashcards?topic=${encodeURIComponent(
+                              topic.topicId
+                            )}`}
+                          >
+                            <Button variant="ghost" size="sm">
+                              <Layers className="h-3.5 w-3.5" aria-hidden="true" />
+                              <span>Flashcards</span>
+                            </Button>
+                          </Link>
                         </div>
                       </Card>
                     );
@@ -439,6 +559,11 @@ export default function GapReportPage() {
             ))}
         </>
       )}
+
+      <CitationDrawer
+        citation={drawerCitation}
+        onClose={() => setDrawerCitation(null)}
+      />
     </motion.div>
   );
 }

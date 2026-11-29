@@ -12,7 +12,7 @@ export function Card({
   return (
     <div
       className={cn(
-        "rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-6 shadow-xs transition-colors",
+        "bento-card rounded-2xl border border-[var(--border-subtle)] p-6 transition-colors",
         className
       )}
       {...props}
@@ -40,8 +40,7 @@ export function Button({
   ...props
 }: ButtonProps) {
   const variants: Record<ButtonVariant, string> = {
-    primary:
-      "bg-teal-600 text-white hover:bg-teal-700 dark:bg-teal-500 dark:text-slate-950 dark:hover:bg-teal-400 shadow-xs",
+    primary: "btn-aurora font-semibold shadow-xs",
     secondary:
       "border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:bg-[var(--bg-muted)]",
     ghost:
@@ -60,7 +59,7 @@ export function Button({
     <button
       type={type}
       className={cn(
-        "inline-flex items-center justify-center gap-2 font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer",
+        "inline-flex items-center justify-center gap-2 font-medium transition-[background-color,border-color,transform] active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer",
         variants[variant],
         sizes[size],
         className

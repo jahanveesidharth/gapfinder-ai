@@ -29,7 +29,7 @@ export default async function AuthenticatedAppLayout({
 
   const { data: profile } = await supabase
     .from("profiles")
-    .select("display_name, exam_name")
+    .select("display_name, exam_name, exam_date")
     .eq("id", user.id)
     .single();
 
@@ -45,11 +45,13 @@ export default async function AuthenticatedAppLayout({
   const displayName =
     profile?.display_name || user.email?.split("@")[0] || "Student";
   const examName = profile?.exam_name || "Class 10 Biology";
+  const examDate = profile?.exam_date ?? null;
 
   return (
     <AppShell
       displayName={displayName}
       examName={examName}
+      examDate={examDate}
       initialTheme={initialTheme}
     >
       {children}

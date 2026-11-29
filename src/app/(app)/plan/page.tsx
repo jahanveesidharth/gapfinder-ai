@@ -7,9 +7,13 @@ import {
   BookOpen,
   CalendarClock,
   CheckSquare,
+  Download,
   Loader2,
+  Pause,
+  Play,
   RefreshCw,
   Square,
+  Timer,
   TrendingUp,
 } from "lucide-react";
 import type { PlanDiffJson, RevisionPlanJson } from "@/lib/schemas";
@@ -51,6 +55,63 @@ export default function RevisionPlanPage() {
   const [error, setError] = useState<string | null>(null);
   const [drawerCitation, setDrawerCitation] =
     useState<CitationDrawerData | null>(null);
+  const [activeTimerSlot, setActiveTimerSlot] = useState<{
+    id: string;
+    topicName: string;
+    secondsLeft: number;
+    running: boolean;
+  } | null>(null);
+
+  useEffect(() => {
+    if (!activeTimerSlot || !activeTimerSlot.running) return;
+    const interval = setInterval(() => {
+      setActiveTimerSlot((prev) => {
+        if (!prev || !prev.running) return prev;
+        if (prev.secondsLeft <= 1) {
+          return { ...prev, secondsLeft: 0, running: false };
+        }
+        return { ...prev, secondsLeft: prev.secondsLeft - 1 };
+      });
+    }, 1000);
+    return () => clearInterval(interval);
+  }, [activeTimerSlot]);
+
+  const formatTimer = (secs: number) => {
+    const m = Math.floor(secs / 60);
+    const s = secs % 60;
+    return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
+  };
+
+  const handleExportMarkdown = () => {
+    if (!plan) return;
+    const lines: string[] = [
+      `# GapFinder AI Revision Plan (${plan.days} days, ${plan.hoursPerDay} hrs/day)`,
+      "",
+    ];
+    for (const dayBlock of plan.planJson.schedule) {
+      lines.push(`## Day ${dayBlock.day} (${dayBlock.totalMinutes} min)`);
+      if (dayBlock.slots.length === 0) {
+        lines.push("- Buffer / rest day");
+      } else {
+        for (const s of dayBlock.slots) {
+          lines.push(
+            `- [${s.completed ? "x" : " "}] **${s.topicName}** (${s.minutes} min • ${s.priorityTier}${s.isRevisit ? " • Spaced revisit" : ""}): ${s.task}`
+          );
+          if (s.citation) {
+            lines.push(`  - Source: ${s.citation.label}`);
+          }
+        }
+      }
+      lines.push("");
+    }
+    const blob = new Blob([lines.join("\n")], { type: "text/markdown;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `gapfinder-revision-plan-${plan.days}d.md`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
 
   useEffect(() => {
     let active = true;
@@ -177,11 +238,80 @@ export default function RevisionPlanPage() {
         </div>
 
         {plan && (
-          <StatusBadge status="teal">
-            {completedSlots} / {allSlots.length} tasks done
-          </StatusBadge>
+          <div className="flex flex-wrap items-center gap-2">
+            <StatusBadge status="teal">
+              {completedSlots} / {allSlots.length} tasks done
+            </StatusBadge>
+            <Button variant="secondary" size="sm" onClick={handleExportMarkdown}>
+              <Download className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Export .md</span>
+            </Button>
+          </div>
         )}
       </div>
+
+      {/* Live Focus Sprint Timer Banner */}
+      {activeTimerSlot && (
+        <Card className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-teal-400/50 bg-teal-50/70 dark:border-teal-700 dark:bg-teal-950/35">
+          <div className="flex items-center gap-3">
+            <span className="btn-aurora flex h-10 w-10 items-center justify-center rounded-xl">
+              <Timer className="h-5 w-5" aria-hidden="true" />
+            </span>
+            <div>
+              <p className="text-xs font-semibold uppercase tracking-wider text-teal-700 dark:text-teal-300">
+                Focus Sprint Active
+              </p>
+              <p className="text-sm font-semibold text-[var(--text-primary)]">
+                {activeTimerSlot.topicName}
+              </p>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-3">
+            <span className="font-mono text-2xl font-bold tabular-nums text-[var(--text-primary)]">
+              {formatTimer(activeTimerSlot.secondsLeft)}
+            </span>
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() =>
+                setActiveTimerSlot((prev) =>
+                  prev ? { ...prev, running: !prev.running } : prev
+                )
+              }
+            >
+              {activeTimerSlot.running ? (
+                <>
+                  <Pause className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Pause</span>
+                </>
+              ) : (
+                <>
+                  <Play className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Resume</span>
+                </>
+              )}
+            </Button>
+            <Button
+              variant="primary"
+              size="sm"
+              onClick={() => {
+                handleToggleSlot(activeTimerSlot.id, true);
+                setActiveTimerSlot(null);
+              }}
+            >
+              <span>Complete Slot</span>
+            </Button>
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => setActiveTimerSlot(null)}
+            >
+              Dismiss
+            </Button>
+          </div>
+        </Card>
+      )}
 
       {/* Generator Controls */}
       <Card>
@@ -399,16 +529,35 @@ export default function RevisionPlanPage() {
                           </div>
                         </div>
 
-                        {slot.citation && (
-                          <button
-                            type="button"
-                            onClick={() => openCitationChunk(slot.citation!)}
-                            className="inline-flex shrink-0 items-center gap-1.5 self-start rounded-full border border-teal-200 bg-teal-50 px-3 py-1 text-xs font-medium text-teal-800 hover:bg-teal-100 dark:border-teal-800 dark:bg-teal-950/50 dark:text-teal-300 cursor-pointer"
-                          >
-                            <BookOpen className="h-3.5 w-3.5" aria-hidden="true" />
-                            <span>{slot.citation.label}</span>
-                          </button>
-                        )}
+                        <div className="flex flex-wrap items-center gap-2 shrink-0 self-start">
+                          {!slot.completed && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setActiveTimerSlot({
+                                  id: slot.id,
+                                  topicName: slot.topicName,
+                                  secondsLeft: slot.minutes * 60,
+                                  running: true,
+                                })
+                              }
+                              className="inline-flex items-center gap-1 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 py-1 text-xs font-medium text-[var(--text-primary)] hover:border-teal-400 cursor-pointer"
+                            >
+                              <Play className="h-3 w-3 text-teal-600 dark:text-teal-400" aria-hidden="true" />
+                              <span>Start {slot.minutes}m</span>
+                            </button>
+                          )}
+                          {slot.citation && (
+                            <button
+                              type="button"
+                              onClick={() => openCitationChunk(slot.citation!)}
+                              className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-teal-200 bg-teal-50 px-3 py-1 text-xs font-medium text-teal-800 hover:bg-teal-100 dark:border-teal-800 dark:bg-teal-950/50 dark:text-teal-300 cursor-pointer"
+                            >
+                              <BookOpen className="h-3.5 w-3.5" aria-hidden="true" />
+                              <span>{slot.citation.label}</span>
+                            </button>
+                          )}
+                        </div>
                       </div>
                     </div>
                   ))}

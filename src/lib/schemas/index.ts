@@ -72,12 +72,33 @@ export const GeneratedQuestionRawSchema = z.object({
   correctAnswer: z.string().trim().min(1).max(400),
   explanation: z.string().trim().min(10).max(600),
   difficulty: DifficultySchema,
-  chunkId: z.string().uuid(),
+  chunkIndex: z.number().int().min(1).max(20).optional(),
+  chunkId: z.string().trim().optional(),
   excerpt: z.string().trim().min(10).max(400),
 });
 
 export const GeneratedQuestionsBatchSchema = z.object({
   questions: z.array(GeneratedQuestionRawSchema).min(1).max(8),
+});
+
+export const GenerateFlashcardsRequestSchema = z.object({
+  topicIds: z.array(z.string().uuid()).min(1).max(15).optional(),
+  count: z.number().int().min(2).max(16).default(6),
+  weakOnly: z.boolean().optional().default(true),
+});
+
+export const GeneratedFlashcardRawSchema = z.object({
+  front: z.string().trim().min(8).max(360),
+  back: z.string().trim().min(6).max(450),
+  explanation: z.string().trim().min(8).max(500),
+  difficulty: DifficultySchema,
+  chunkIndex: z.number().int().min(1).max(20).optional(),
+  chunkId: z.string().trim().optional(),
+  excerpt: z.string().trim().min(10).max(400),
+});
+
+export const GeneratedFlashcardsBatchSchema = z.object({
+  cards: z.array(GeneratedFlashcardRawSchema).min(1).max(8),
 });
 
 export const EvaluateQuizRequestSchema = z.object({
@@ -95,7 +116,8 @@ export const EvaluateQuizRequestSchema = z.object({
 export const ShortAnswerGradeSchema = z.object({
   isCorrect: z.boolean(),
   why: z.string().trim().min(5).max(500),
-  chunkId: z.string().uuid(),
+  chunkIndex: z.number().int().min(1).max(20).optional(),
+  chunkId: z.string().trim().optional(),
   excerpt: z.string().trim().min(5).max(300),
 });
 

@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { z } from "zod";
 import { requireAuthenticatedUser } from "@/lib/auth";
 import { CreateMaterialRequestSchema } from "@/lib/schemas";
 import {
@@ -8,11 +9,40 @@ import {
 
 export const maxDuration = 30;
 
-export async function GET() {
+export async function GET(request: Request) {
   const auth = await requireAuthenticatedUser();
   if (!auth.ok) return auth.response;
 
   const { supabase, user } = auth;
+  const { searchParams } = new URL(request.url);
+  const chunksOf = searchParams.get("chunksOf");
+
+  if (chunksOf) {
+    if (!z.string().uuid().safeParse(chunksOf).success) {
+      return NextResponse.json({ error: "Invalid material id." }, { status: 400 });
+    }
+    const { data: matChunks, error: chunkErr } = await supabase
+      .from("chunks")
+      .select("id, section_label, page, content, idx")
+      .eq("user_id", user.id)
+      .eq("material_id", chunksOf)
+      .order("idx", { ascending: true })
+      .limit(80);
+
+    if (chunkErr) {
+      return NextResponse.json({ error: chunkErr.message }, { status: 500 });
+    }
+
+    return NextResponse.json({
+      chunks: (matChunks ?? []).map((c) => ({
+        id: c.id,
+        sectionLabel: c.section_label,
+        page: c.page,
+        content: c.content,
+        idx: c.idx,
+      })),
+    });
+  }
 
   const [{ data: materials, error: matErr }, { data: chunks }] =
     await Promise.all([

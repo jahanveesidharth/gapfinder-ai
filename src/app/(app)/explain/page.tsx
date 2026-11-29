@@ -7,9 +7,12 @@ import { DefaultChatTransport, type UIMessage } from "ai";
 import {
   AlertCircle,
   BookOpen,
+  Check,
+  Copy,
   Loader2,
   MessageSquareText,
   Send,
+  ShieldCheck,
   Trash2,
 } from "lucide-react";
 import type { Citation } from "@/lib/schemas";
@@ -43,6 +46,8 @@ function ExplainTopicInner() {
   const topicParam = searchParams.get("topic") ?? "";
 
   const [topicFilter, setTopicFilter] = useState(topicParam);
+  const [availableTopics, setAvailableTopics] = useState<string[]>([]);
+  const [copiedId, setCopiedId] = useState<string | null>(null);
   const [inputText, setInputText] = useState("");
   const [loadingHistory, setLoadingHistory] = useState(true);
   const [drawerCitation, setDrawerCitation] =
@@ -102,6 +107,33 @@ function ExplainTopicInner() {
     };
     loadSavedMessages();
   }, [setMessages]);
+
+  useEffect(() => {
+    fetch("/api/topic-map")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((json) => {
+        if (json && Array.isArray(json.topics)) {
+          const leaves = json.topics
+            .filter(
+              (t: { id: string; parentId: string | null }) =>
+                !json.topics.some((o: { parentId: string | null }) => o.parentId === t.id)
+            )
+            .map((t: { name: string }) => t.name);
+          setAvailableTopics(leaves.slice(0, 8));
+        }
+      })
+      .catch(() => null);
+  }, []);
+
+  const handleCopy = async (id: string, text: string) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedId(id);
+      setTimeout(() => setCopiedId((prev) => (prev === id ? null : prev)), 1800);
+    } catch {
+      // Clipboard unavailable
+    }
+  };
 
   const handleSend = async (promptText: string) => {
     const clean = promptText.trim();
@@ -170,6 +202,32 @@ function ExplainTopicInner() {
         </div>
       </div>
 
+      {/* Dynamic Topic Focus Chips */}
+      {availableTopics.length > 0 && (
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span className="text-[11px] font-semibold uppercase tracking-wider text-[var(--text-secondary)] mr-1">
+            Topic Focus:
+          </span>
+          {availableTopics.map((name) => {
+            const active = topicFilter === name;
+            return (
+              <button
+                key={name}
+                type="button"
+                onClick={() => setTopicFilter(active ? "" : name)}
+                className={`rounded-full px-3 py-1 text-[11px] font-medium transition-colors cursor-pointer ${
+                  active
+                    ? "bg-teal-600 text-white dark:bg-teal-500 dark:text-slate-950"
+                    : "border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:border-teal-400"
+                }`}
+              >
+                {name}
+              </button>
+            );
+          })}
+        </div>
+      )}
+
       {/* Suggested Prompts */}
       <div className="flex flex-wrap gap-2">
         {SUGGESTED_PROMPTS.map((prompt) => (
@@ -228,7 +286,7 @@ function ExplainTopicInner() {
                   <div
                     className={`max-w-[85%] rounded-2xl px-4 py-3 text-sm leading-relaxed whitespace-pre-wrap ${
                       m.role === "user"
-                        ? "bg-teal-600 text-white dark:bg-teal-500 dark:text-slate-950"
+                        ? "btn-aurora font-medium"
                         : isNotFound
                         ? "border border-amber-300 bg-amber-50 text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200"
                         : "border border-[var(--border-subtle)] bg-[var(--bg-muted)] text-[var(--text-primary)]"
@@ -240,10 +298,35 @@ function ExplainTopicInner() {
                         <span>Grounding Gate Triggered</span>
                       </div>
                     )}
+                    {!isNotFound && m.role === "assistant" && citations.length > 0 && (
+                      <div className="mb-2 flex items-center justify-between gap-2 text-[11px] font-semibold text-teal-700 dark:text-teal-300">
+                        <span className="inline-flex items-center gap-1">
+                          <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
+                          Grounded in {citations.length} passage{citations.length === 1 ? "" : "s"}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => handleCopy(m.id, textContent)}
+                          className="inline-flex items-center gap-1 rounded-lg px-1.5 py-0.5 text-[11px] font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-surface)] cursor-pointer"
+                        >
+                          {copiedId === m.id ? (
+                            <>
+                              <Check className="h-3 w-3 text-emerald-500" aria-hidden="true" />
+                              <span>Copied</span>
+                            </>
+                          ) : (
+                            <>
+                              <Copy className="h-3 w-3" aria-hidden="true" />
+                              <span>Copy</span>
+                            </>
+                          )}
+                        </button>
+                      </div>
+                    )}
                     {textContent}
                   </div>
 
-                  {citations.length > 0 && (
+                  {!isNotFound && citations.length > 0 && (
                     <div className="mt-2 flex flex-wrap gap-1.5">
                       {citations.map((c) => (
                         <button
