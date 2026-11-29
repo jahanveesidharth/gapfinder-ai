@@ -11,27 +11,39 @@ export default async function AuthenticatedAppLayout({
 }: {
   children: React.ReactNode;
 }) {
-  if (
-    !process.env.NEXT_PUBLIC_SUPABASE_URL ||
-    !process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
-  ) {
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim() ?? "";
+  const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY?.trim() ?? "";
+  if (!url || !anonKey || !url.startsWith("http")) {
     redirect("/login");
   }
 
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  let user = null;
+  let profile: {
+    display_name?: string | null;
+    exam_name?: string | null;
+    exam_date?: string | null;
+  } | null = null;
+
+  try {
+    const supabase = await createClient();
+    const res = await supabase.auth.getUser();
+    user = res.data.user;
+
+    if (user) {
+      const profileRes = await supabase
+        .from("profiles")
+        .select("display_name, exam_name, exam_date")
+        .eq("id", user.id)
+        .single();
+      profile = profileRes.data;
+    }
+  } catch {
+    redirect("/login");
+  }
 
   if (!user) {
     redirect("/login");
   }
-
-  const { data: profile } = await supabase
-    .from("profiles")
-    .select("display_name, exam_name, exam_date")
-    .eq("id", user.id)
-    .single();
 
   const cookieStore = await cookies();
   const themeCookie = cookieStore.get("gapfinder_theme")?.value;
